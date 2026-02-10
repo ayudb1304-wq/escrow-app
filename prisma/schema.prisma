@@ -1,0 +1,78 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  FREELANCER
+  CLIENT
+}
+
+enum MilestoneStatus {
+  PENDING       // Created, not funded
+  FUNDED        // Money in Razorpay Escrow (Route)
+  IN_PROGRESS   // Freelancer working
+  IN_REVIEW     // Work submitted
+  RELEASED      // Payout triggered to Freelancer
+  DISPUTED      // Uh oh.
+  CANCELLED     // valid only if NOT funded
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  role      UserRole
+  createdAt DateTime @default(now())
+
+  // Razorpay Route Specifics
+  razorpayAccountId String?  // The "Linked Account" ID (acc_12345)
+  onboardingStatus  Boolean  @default(false)
+
+  projectsAsClient     Project[] @relation("ClientProjects")
+  projectsAsFreelancer Project[] @relation("FreelancerProjects")
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  totalBudget Int      // Store in PAISE
+  currency    String   @default("INR")
+
+  clientId    String
+  client      User     @relation("ClientProjects", fields: [clientId], references: [id])
+
+  freelancerId String?
+  freelancer   User?   @relation("FreelancerProjects", fields: [freelancerId], references: [id])
+
+  milestones  Milestone[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Milestone {
+  id     String          @id @default(uuid())
+  title  String
+  amount Int             // Store in PAISE
+  status MilestoneStatus @default(PENDING)
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id])
+
+  // Razorpay Transaction Data
+  razorpayOrderId    String? // The initial order created
+  razorpayPaymentId  String? // The capture ID
+  razorpayTransferId String? // The Route Transfer ID (critical for release)
+
+  workSubmissionUrl String? // Proof of work
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
